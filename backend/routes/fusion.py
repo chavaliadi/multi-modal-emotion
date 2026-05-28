@@ -1,4 +1,5 @@
 import os
+# pyrefly: ignore [missing-import]
 import cv2
 import tempfile
 import numpy as np
@@ -62,7 +63,13 @@ async def detect_fusion(
             temp_audio.write(contents)
             temp_filepath = temp_audio.name
 
-        voice_raw = voice_analyzer.predict_emotion(temp_filepath)
+        try:
+            # Run CPU-bound librosa analysis in a thread to avoid event-loop starvation
+            voice_raw = await asyncio.to_thread(voice_analyzer.predict_emotion, temp_filepath)
+        finally:
+            if os.path.exists(temp_filepath):
+                os.remove(temp_filepath)
+
         voice_conf = float(voice_raw.get("confidence", 0.0))
         voice_state = "confident" if voice_conf >= CONF_THRESHOLD else "uncertain"
         voice_result = {
@@ -71,7 +78,6 @@ async def detect_fusion(
             "state": voice_state,
             "metrics": voice_raw.get("metrics"),
         }
-        os.remove(temp_filepath)
 
     fused = fusion_engine.fuse(face_result, voice_result)
     fused_state = "confident" if fused.get(

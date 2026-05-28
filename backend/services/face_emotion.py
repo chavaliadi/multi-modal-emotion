@@ -1,4 +1,6 @@
+# pyrefly: ignore [missing-import]
 import cv2
+# pyrefly: ignore [missing-import]
 from deepface import DeepFace
 
 
@@ -63,19 +65,3 @@ class EmotionDetector:
             "area": area,
         }
 
-    def draw_annotations(self, img, results):
-        """
-        Draws bounding boxes and emotion labels on the image.
-        """
-        for face in results:
-            if 'region' in face and 'dominant_emotion' in face:
-                region = face['region']
-                x, y, w, h = region['x'], region['y'], region['w'], region['h']
-                emotion = face['dominant_emotion']
-
-                # Draw box
-                cv2.rectangle(img, (x, y), (x + w, y + h), (0, 255, 0), 2)
-                # Draw text
-                cv2.putText(img, emotion, (x, y - 10),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
-        return img

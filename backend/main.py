@@ -23,9 +23,32 @@ app.include_router(analytics_router, prefix="/api/v1")
 
 @app.get("/health")
 def health_check():
+    modules = {}
+
+    try:
+        import cv2
+        modules["opencv"] = {"status": "ok", "version": cv2.__version__}
+    except Exception as e:
+        modules["opencv"] = {"status": "error", "detail": str(e)}
+
+    try:
+        import librosa
+        modules["librosa"] = {"status": "ok", "version": librosa.__version__}
+    except Exception as e:
+        modules["librosa"] = {"status": "error", "detail": str(e)}
+
+    try:
+        from deepface import DeepFace
+        modules["deepface"] = {"status": "ok"}
+    except Exception as e:
+        modules["deepface"] = {"status": "error", "detail": str(e)}
+
+    all_ok = all(m["status"] == "ok" for m in modules.values())
+
     return {
-        "status": "Operational", 
-        "modules": ["face_emotion_v2", "state_smoothing_v1"]
+        "status": "Operational" if all_ok else "Degraded",
+        "version": "2.1",
+        "modules": modules,
     }
 
 if __name__ == "__main__":

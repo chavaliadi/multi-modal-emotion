@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Webcam from 'react-webcam';
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import { Activity, Camera, UploadCloud, ImageIcon, RefreshCw, AlertCircle, Zap, Coffee, Mic, Layers, Music, Database, LayoutDashboard, Settings, User, Sun, Moon, Square, Video, Columns, Play } from 'lucide-react';
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, BarChart, Bar, Cell, LabelList } from 'recharts';
+import { Activity, Camera, UploadCloud, ImageIcon, RefreshCw, AlertCircle, Zap, Coffee, Mic, Layers, Music, Database, LayoutDashboard, Settings, User, Sun, Moon, Square, Video, Columns, Play, BarChart2, TrendingUp } from 'lucide-react';
 
 const EMOJI_MAP = { sad: '😢', angry: '😠', surprise: '😲', fear: '😨', happy: '😊', disgust: '🤢', neutral: '😐' };
 const INSIGHT_MAP = { angry: 'Frustrated', sad: 'Depressed', happy: 'Joyful', fear: 'Anxious', surprise: 'Shocked', disgust: 'Disgusted', neutral: 'Calm' };
+const EMOTION_COLORS = { angry: '#f43f5e', happy: '#f59e0b', surprise: '#a78bfa', fear: '#3b82f6', sad: '#60a5fa', disgust: '#10b981', neutral: '#94a3b8' };
 
 export default function App() {
   const [activeMode, setActiveMode] = useState('live');
@@ -14,11 +15,13 @@ export default function App() {
   const webcamRef = useRef(null);
   const ws = useRef(null);
   const isProcessingFrame = useRef(false);
+  const wsRetryTimer = useRef(null);
   const [emotion, setEmotion] = useState('neutral');
   const [insight, setInsight] = useState('Initializing...');
   const [confidence, setConfidence] = useState(0);
   const [streamState, setStreamState] = useState('confident');
   const [isConnected, setIsConnected] = useState(false);
+  const [wsRetryCount, setWsRetryCount] = useState(0);
   const [error, setError] = useState(null);
 
   // IMAGE MODE
@@ -29,6 +32,8 @@ export default function App() {
   const [imageError, setImageError] = useState(null);
   const [isFaceCameraActive, setIsFaceCameraActive] = useState(false);
   const faceWebcamRef = useRef(null);
+  const previewImgRef = useRef(null);
+  const [boxStyle, setBoxStyle] = useState(null);
 
   // VOICE MODE
   const [selectedAudio, setSelectedAudio] = useState(null);
@@ -70,6 +75,14 @@ export default function App() {
     }
   }, [activeMode]);
 
+  // Recompute bounding box when result arrives (img may already be loaded by then)
+  useEffect(() => {
+    if (imageResult?.region && previewImgRef.current) {
+      setBoxStyle(computeBoxStyle(imageResult.region, imageResult.img_w, imageResult.img_h));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageResult]);
+
   const fetchSession = async (id) => {
     setSelectedSession(id);
     try {
@@ -91,9 +104,16 @@ export default function App() {
   };
 
   const connectWebSocket = useCallback(() => {
+    if (wsRetryTimer.current) clearTimeout(wsRetryTimer.current);
     ws.current = new WebSocket('ws://127.0.0.1:8080/api/v1/stream');
-    ws.current.onopen = () => { setIsConnected(true); setError(null); };
-    ws.current.onclose = () => { setIsConnected(false); if (activeMode === 'live') setTimeout(connectWebSocket, 3000); };
+    ws.current.onopen = () => { setIsConnected(true); setError(null); setWsRetryCount(0); };
+    ws.current.onclose = () => {
+      setIsConnected(false);
+      if (activeMode === 'live') {
+        setWsRetryCount(c => c + 1);
+        wsRetryTimer.current = setTimeout(connectWebSocket, 3000);
+      }
+    };
     ws.current.onerror = () => setError('WebSocket connection error.');
     ws.current.onmessage = (event) => {
       isProcessingFrame.current = false; // Dynamic Unlock: allow the next frame!
@@ -216,6 +236,7 @@ export default function App() {
 
   // --- HANDLERS ---
   const processImageFile = async (file) => {
+    setBoxStyle(null);
     setImageError(null); setImagePreview(URL.createObjectURL(file)); setSelectedImage(file); setImageResult(null); setIsUploading(true);
     const formData = new FormData(); formData.append('file', file);
     try {
@@ -223,6 +244,24 @@ export default function App() {
       const data = await res.json();
       if (data.error) setImageError(data.error); else setImageResult(data);
     } catch { setImageError("Server detached."); } finally { setIsUploading(false); }
+  };
+
+  // Computes pixel-perfect bounding box position accounting for CSS object-cover scaling
+  const computeBoxStyle = (region, imgW, imgH) => {
+    const el = previewImgRef.current;
+    if (!el || !region || !imgW || !imgH) return null;
+    const { offsetWidth: cW, offsetHeight: cH } = el;
+    const scale = Math.max(cW / imgW, cH / imgH);
+    const renderedW = imgW * scale;
+    const renderedH = imgH * scale;
+    const offsetX = (cW - renderedW) / 2;
+    const offsetY = (cH - renderedH) / 2;
+    return {
+      left: `${offsetX + region.x * scale}px`,
+      top: `${offsetY + region.y * scale}px`,
+      width: `${region.w * scale}px`,
+      height: `${region.h * scale}px`,
+    };
   };
 
   const processAudioFile = async (file) => {
@@ -248,7 +287,7 @@ export default function App() {
     } catch { setFusionError("Server detached."); } finally { setIsFusionUploading(false); }
   };
 
-  const clearImage = () => { setSelectedImage(null); setImagePreview(null); setImageResult(null); setImageError(null); setIsFaceCameraActive(false); };
+  const clearImage = () => { setSelectedImage(null); setImagePreview(null); setImageResult(null); setImageError(null); setIsFaceCameraActive(false); setBoxStyle(null); };
   const clearAudio = () => { setSelectedAudio(null); setAudioResult(null); setAudioError(null); };
 
   const ResultCard = ({ result, title }) => {
@@ -328,14 +367,35 @@ export default function App() {
 
           {/* === 1. LIVE === */}
           {activeMode === 'live' && (
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+            <div className="flex flex-col gap-4">
+              {/* Disconnected banner */}
+              {!isConnected && (
+                <div className="flex items-center gap-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl px-6 py-4">
+                  <div className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+                  <div className="flex-1">
+                    <p className="text-amber-400 font-bold text-sm">
+                      {wsRetryCount === 0 ? 'Connecting to inference server...' : `Reconnecting... (attempt ${wsRetryCount})`}
+                    </p>
+                    <p className="text-amber-400/60 text-xs mt-0.5">Make sure the backend is running on port 8080.</p>
+                  </div>
+                  <button
+                    onClick={() => { setWsRetryCount(0); connectWebSocket(); }}
+                    className="px-4 py-2 text-xs font-bold uppercase tracking-widest bg-amber-500/20 hover:bg-amber-500/40 text-amber-400 rounded-xl border border-amber-500/40 transition-colors"
+                  >
+                    Reconnect Now
+                  </button>
+                </div>
+              )}
+              <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
               <div className="xl:col-span-2 bg-[var(--bg-panel)] border border-[var(--border-color)] p-4 rounded-3xl shadow-xl flex flex-col relative group">
                 <div className="flex justify-between items-center mb-4 px-2">
                   <h3 className="text-sm font-bold text-[var(--text-title)]">Neural Vision Array</h3>
-                  <div className="flex gap-1.5">
-                    <div className="w-2.5 h-2.5 rounded-full bg-rose-500"></div>
-                    <div className="w-2.5 h-2.5 rounded-full bg-amber-500"></div>
-                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
+                  <div className="flex gap-2 items-center">
+                    <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">{isConnected ? 'Live' : 'Offline'}</span>
+                    <div className="w-2.5 h-2.5 rounded-full bg-rose-500 ml-2" />
+                    <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                   </div>
                 </div>
                 <div className="flex-1 w-full bg-[var(--bg-frame)] rounded-2xl overflow-hidden relative border-2 border-[var(--border-color)] aspect-video shadow-inner flex items-center justify-center">
@@ -348,7 +408,7 @@ export default function App() {
                   <div className="absolute inset-x-0 bottom-8 flex justify-center pointer-events-none">
                     <div className="bg-[var(--bg-base)]/90 backdrop-blur-xl border border-[var(--border-color)] rounded-full px-8 py-3 flex items-center gap-4 shadow-2xl">
                       <span className="text-4xl drop-shadow-md">{EMOJI_MAP[emotion] || EMOJI_MAP.neutral}</span>
-                      <div className="h-8 w-px bg-[var(--border-color)]"></div>
+                      <div className="h-8 w-px bg-[var(--border-color)]" />
                       <h2 className="text-2xl font-black text-[var(--text-title)] tracking-widest uppercase">{insight}</h2>
                     </div>
                   </div>
@@ -374,7 +434,9 @@ export default function App() {
                 </div>
               </div>
             </div>
+            </div>
           )}
+
 
           {/* === 2. IMAGE === */}
           {activeMode === 'image' && (
@@ -411,21 +473,25 @@ export default function App() {
 
                 {imagePreview && (
                   <div className="flex-1 relative rounded-2xl overflow-hidden bg-[var(--bg-frame)] border border-[var(--border-color)] flex items-center justify-center group">
-                    <img src={imagePreview} className={`w-full h-full object-cover transition-opacity duration-500 ${isUploading ? 'opacity-30' : 'opacity-100'}`} />
+                    <img
+                      ref={previewImgRef}
+                      src={imagePreview}
+                      className={`w-full h-full object-cover transition-opacity duration-500 ${isUploading ? 'opacity-30' : 'opacity-100'}`}
+                      onLoad={() => {
+                        if (imageResult?.region) {
+                          setBoxStyle(computeBoxStyle(imageResult.region, imageResult.img_w, imageResult.img_h));
+                        }
+                      }}
+                    />
                     {isUploading && (
                       <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
                         <Activity className="animate-spin text-indigo-500" size={40} />
                         <p className="font-bold tracking-widest uppercase text-xs text-white">Extracting Features...</p>
                       </div>
                     )}
-                    {!isUploading && imageResult?.region && (
-                      <div className="absolute border-[3px] border-emerald-500/80 shadow-[0_0_20px_rgba(52,211,153,0.3)] rounded-lg"
-                        style={{
-                          left: `${(imageResult.region.x / (imageResult.img_w || 1)) * 100}%`,
-                          top: `${(imageResult.region.y / (imageResult.img_h || 1)) * 100}%`,
-                          width: `${(imageResult.region.w / (imageResult.img_w || 1)) * 100}%`,
-                          height: `${(imageResult.region.h / (imageResult.img_h || 1)) * 100}%`
-                        }}
+                    {!isUploading && imageResult?.region && boxStyle && (
+                      <div className="absolute border-[3px] border-emerald-500/80 shadow-[0_0_20px_rgba(52,211,153,0.3)] rounded-lg pointer-events-none"
+                        style={boxStyle}
                       />
                     )}
                   </div>
@@ -551,44 +617,137 @@ export default function App() {
 
           {/* === 5. ANALYTICS === */}
           {activeMode === 'analytics' && (
-            <div className="flex flex-col lg:flex-row gap-8 h-full">
-              <div className="w-full lg:w-1/3 bg-[var(--bg-panel)] border border-[var(--border-color)] rounded-3xl p-6 h-[70vh] flex flex-col">
-                <h3 className="text-lg font-black text-[var(--text-title)] mb-6 flex items-center gap-2"><Database className="text-indigo-500" /> Vault Directories</h3>
-                <div className="flex-1 overflow-y-auto space-y-2 pr-2">
-                  {sessionsList.map(s => (
-                    <button key={s.id} onClick={() => fetchSession(s.id)} className={`w-full text-left p-4 rounded-xl border transition-all ${selectedSession === s.id ? 'bg-[var(--bg-active)] border-indigo-500/50 shadow-inner' : 'bg-[var(--bg-base)] border-transparent hover:border-[var(--border-color)]'}`}>
-                      <p className="font-bold text-sm text-[var(--text-title)]">{s.timestamp}</p>
-                      <p className="text-[10px] text-[var(--text-body)] mt-1 uppercase tracking-widest">{s.size_kb} KB</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <div className="flex flex-col gap-6">
+              <div className="flex flex-col lg:flex-row gap-6">
 
-              <div className="w-full lg:w-2/3 bg-[var(--bg-panel)] border border-[var(--border-color)] rounded-3xl p-8 h-[70vh] flex flex-col relative">
-                {selectedSession ? (
-                  <>
-                    <div className="absolute top-8 left-8">
-                      <h3 className="text-xl font-black text-[var(--text-title)]">Confidence Playback</h3>
-                      <p className="text-xs text-slate-500 tracking-widest uppercase">{selectedSession}</p>
-                    </div>
-                    <div className="w-full h-full mt-16 pb-4">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={sessionGraphData}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" vertical={false} />
-                          <XAxis dataKey="time" stroke="var(--text-body)" fontSize={11} tickMargin={12} minTickGap={30} />
-                          <YAxis domain={[0, 100]} stroke="var(--text-body)" fontSize={11} tickCount={5} axisLine={false} tickLine={false} />
-                          <Tooltip contentStyle={{ backgroundColor: 'var(--bg-panel)', border: '1px solid var(--border-color)', borderRadius: '12px', color: 'var(--text-title)' }} />
-                          <Line type="stepAfter" dataKey="score" stroke="#818cf8" strokeWidth={3} dot={false} />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex-1 flex flex-col items-center justify-center text-slate-500">
-                    <Database size={48} className="mb-4 opacity-20" />
-                    <p>Select a session to instantiate dynamic graph playback.</p>
+                {/* Session list sidebar */}
+                <div className="w-full lg:w-1/4 bg-[var(--bg-panel)] border border-[var(--border-color)] rounded-3xl p-6 flex flex-col max-h-[80vh]">
+                  <h3 className="text-base font-black text-[var(--text-title)] mb-4 flex items-center gap-2">
+                    <Database className="text-indigo-500" size={18} /> Vault Directories
+                  </h3>
+                  <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+                    {sessionsList.length === 0 && (
+                      <p className="text-xs text-slate-500 text-center mt-8">No sessions recorded yet.<br />Start a live session to populate this vault.</p>
+                    )}
+                    {sessionsList.map(s => (
+                      <button key={s.id} onClick={() => fetchSession(s.id)} className={`w-full text-left p-3 rounded-xl border transition-all ${selectedSession === s.id ? 'bg-[var(--bg-active)] border-indigo-500/50 shadow-inner' : 'bg-[var(--bg-base)] border-transparent hover:border-[var(--border-color)]'}`}>
+                        <p className="font-bold text-sm text-[var(--text-title)] truncate">{s.timestamp}</p>
+                        <p className="text-[10px] text-[var(--text-body)] mt-0.5 uppercase tracking-widest">{s.size_kb} KB</p>
+                      </button>
+                    ))}
                   </div>
-                )}
+                </div>
+
+                {/* Analytics main panel */}
+                <div className="flex-1 flex flex-col gap-6">
+                  {!selectedSession && (
+                    <div className="bg-[var(--bg-panel)] border border-[var(--border-color)] rounded-3xl p-12 flex flex-col items-center justify-center text-slate-500">
+                      <Database size={48} className="mb-4 opacity-20" />
+                      <p>Select a session to instantiate dynamic graph playback.</p>
+                    </div>
+                  )}
+
+                  {selectedSession && sessionGraphData.length > 0 && (() => {
+                    // ── Derived analytics ──────────────────────────────────────
+                    const avgConf = sessionGraphData.reduce((s, d) => s + d.confidence, 0) / sessionGraphData.length;
+                    const emotionCounts = sessionGraphData.reduce((acc, d) => { acc[d.emotion] = (acc[d.emotion] || 0) + 1; return acc; }, {});
+                    const topEmotion = Object.entries(emotionCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'neutral';
+                    const distData = Object.entries(emotionCounts)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([emo, count]) => ({ emotion: emo, count, pct: Math.round(count / sessionGraphData.length * 100) }));
+                    const startTime = sessionGraphData[0]?.time;
+                    const endTime = sessionGraphData[sessionGraphData.length - 1]?.time;
+
+                    return (
+                      <>
+                        {/* Session summary stats */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                          {[
+                            { label: 'Total Events', value: sessionGraphData.length, color: 'text-indigo-400' },
+                            { label: 'Top Emotion', value: `${EMOJI_MAP[topEmotion] || ''} ${topEmotion}`, color: `text-[${EMOTION_COLORS[topEmotion]}]` },
+                            { label: 'Avg Confidence', value: `${(avgConf * 100).toFixed(1)}%`, color: 'text-emerald-400' },
+                            { label: 'Duration', value: `${startTime} → ${endTime}`, color: 'text-slate-400' },
+                          ].map(stat => (
+                            <div key={stat.label} className="bg-[var(--bg-panel)] border border-[var(--border-color)] rounded-2xl p-4">
+                              <p className="text-[10px] uppercase font-black tracking-widest text-slate-500 mb-1">{stat.label}</p>
+                              <p className={`font-black text-lg capitalize ${stat.color}`}>{stat.value}</p>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Confidence timeline (emotion-colored dots) */}
+                        <div className="bg-[var(--bg-panel)] border border-[var(--border-color)] rounded-3xl p-6">
+                          <div className="flex items-center gap-2 mb-4">
+                            <TrendingUp size={16} className="text-indigo-400" />
+                            <h3 className="text-sm font-black text-[var(--text-title)]">Confidence Timeline</h3>
+                            <p className="text-[10px] text-slate-500 uppercase tracking-widest ml-auto">{selectedSession}</p>
+                          </div>
+                          <div style={{ height: 220 }}>
+                            <ResponsiveContainer width="100%" height="100%">
+                              <LineChart data={sessionGraphData}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" vertical={false} />
+                                <XAxis dataKey="time" stroke="var(--text-body)" fontSize={10} tickMargin={10} minTickGap={40} />
+                                <YAxis domain={[0, 100]} stroke="var(--text-body)" fontSize={10} tickCount={5} axisLine={false} tickLine={false} />
+                                <Tooltip
+                                  contentStyle={{ backgroundColor: 'var(--bg-panel)', border: '1px solid var(--border-color)', borderRadius: '12px', color: 'var(--text-title)', fontSize: 12 }}
+                                  formatter={(val, _name, props) => [
+                                    `${val.toFixed(1)}%  ${EMOJI_MAP[props.payload.emotion] || ''} ${props.payload.emotion}`,
+                                    'Confidence'
+                                  ]}
+                                />
+                                <Line
+                                  type="stepAfter"
+                                  dataKey="score"
+                                  stroke="#818cf8"
+                                  strokeWidth={2}
+                                  dot={(props) => {
+                                    const { cx, cy, payload } = props;
+                                    return <circle key={payload.time} cx={cx} cy={cy} r={3} fill={EMOTION_COLORS[payload.emotion] || '#818cf8'} stroke="none" />;
+                                  }}
+                                />
+                              </LineChart>
+                            </ResponsiveContainer>
+                          </div>
+                          {/* Emotion color legend */}
+                          <div className="flex flex-wrap gap-3 mt-3">
+                            {Object.entries(EMOTION_COLORS).map(([emo, color]) => (
+                              <div key={emo} className="flex items-center gap-1.5">
+                                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
+                                <span className="text-[10px] text-slate-500 capitalize font-semibold">{emo}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Emotion distribution bar chart */}
+                        <div className="bg-[var(--bg-panel)] border border-[var(--border-color)] rounded-3xl p-6">
+                          <div className="flex items-center gap-2 mb-4">
+                            <BarChart2 size={16} className="text-emerald-400" />
+                            <h3 className="text-sm font-black text-[var(--text-title)]">Emotion Distribution</h3>
+                          </div>
+                          <div style={{ height: 180 }}>
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart data={distData} layout="vertical" margin={{ left: 16, right: 40, top: 0, bottom: 0 }}>
+                                <XAxis type="number" hide />
+                                <YAxis type="category" dataKey="emotion" width={72} tick={{ fill: 'var(--text-body)', fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
+                                <Tooltip
+                                  contentStyle={{ backgroundColor: 'var(--bg-panel)', border: '1px solid var(--border-color)', borderRadius: '12px', fontSize: 12 }}
+                                  formatter={(val, _name, props) => [`${props.payload.pct}%  (${val} events)`, 'Count']}
+                                />
+                                <Bar dataKey="count" radius={[0, 6, 6, 0]}>
+                                  {distData.map(entry => (
+                                    <Cell key={entry.emotion} fill={EMOTION_COLORS[entry.emotion] || '#818cf8'} />
+                                  ))}
+                                  <LabelList dataKey="pct" position="right" formatter={(v) => `${v}%`} style={{ fill: 'var(--text-body)', fontSize: 11, fontWeight: 700 }} />
+                                </Bar>
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </div>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
               </div>
             </div>
           )}
