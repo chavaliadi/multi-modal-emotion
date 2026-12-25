@@ -1,0 +1,94 @@
+{
+  "seed": 0,
+  "num_test_clips": 240,
+  "models": {
+    "logistic_regression": {
+      "clean": {
+        "accuracy": 0.4667,
+        "macro_f1": 0.4738,
+        "accuracy_drop": 0.0,
+        "macro_f1_drop": 0.0
+      },
+      "telephony": {
+        "accuracy": 0.2167,
+        "macro_f1": 0.1429,
+        "accuracy_drop": -0.25,
+        "macro_f1_drop": -0.3309
+      },
+      "mulaw": {
+        "accuracy": 0.2375,
+        "macro_f1": 0.2044,
+        "accuracy_drop": -0.2292,
+        "macro_f1_drop": -0.2694
+      },
+      "noise_20db": {
+        "accuracy": 0.2667,
+        "macro_f1": 0.1913,
+        "accuracy_drop": -0.2,
+        "macro_f1_drop": -0.2825
+      },
+      "noise_10db": {
+        "accuracy": 0.2792,
+        "macro_f1": 0.1721,
+        "accuracy_drop": -0.1875,
+        "macro_f1_drop": -0.3017
+      },
+      "noise_5db": {
+        "accuracy": 0.2583,
+        "macro_f1": 0.1533,
+        "accuracy_drop": -0.2084,
+        "macro_f1_drop": -0.3205
+      },
+      "telephony_noise_10db": {
+        "accuracy": 0.1833,
+        "macro_f1": 0.1102,
+        "accuracy_drop": -0.2834,
+        "macro_f1_drop": -0.3636
+      }
+    },
+    "cnn_pytorch": {
+      "clean": {
+        "accuracy": 0.4542,
+        "macro_f1": 0.4265,
+        "accuracy_drop": 0.0,
+        "macro_f1_drop": 0.0
+      },
+      "telephony": {
+        "accuracy": 0.175,
+        "macro_f1": 0.1167,
+        "accuracy_drop": -0.2792,
+        "macro_f1_drop": -0.3098
+      },
+      "mulaw": {
+        "accuracy": 0.2917,
+        "macro_f1": 0.2649,
+        "accuracy_drop": -0.1625,
+        "macro_f1_drop": -0.1616
+      },
+      "noise_20db": {
+        "accuracy": 0.4125,
+        "macro_f1": 0.396,
+        "accuracy_drop": -0.0417,
+        "macro_f1_drop": -0.0305
+      },
+      "noise_10db": {
+        "accuracy": 0.3125,
+        "macro_f1": 0.2484,
+        "accuracy_drop": -0.1417,
+        "macro_f1_drop": -0.1781
+      },
+      "noise_5db": {
+        "accuracy": 0.2833,
+        "macro_f1": 0.1961,
+        "accuracy_drop": -0.1709,
+        "macro_f1_drop": -0.2304
+      },
+      "telephony_noise_10db": {
+        "accuracy": 0.2958,
+        "macro_f1": 0.218,
+        "accuracy_drop": -0.1584,
+        "macro_f1_drop": -0.2085
+      }
+    }
+  }
+}
