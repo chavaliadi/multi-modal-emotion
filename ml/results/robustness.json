@@ -89,6 +89,50 @@
         "accuracy_drop": -0.1584,
         "macro_f1_drop": -0.2085
       }
+    },
+    "wavlm_base_plus": {
+      "clean": {
+        "accuracy": 0.7083,
+        "macro_f1": 0.6912,
+        "accuracy_drop": 0.0,
+        "macro_f1_drop": 0.0
+      },
+      "telephony": {
+        "accuracy": 0.6292,
+        "macro_f1": 0.601,
+        "accuracy_drop": -0.0791,
+        "macro_f1_drop": -0.0902
+      },
+      "mulaw": {
+        "accuracy": 0.6333,
+        "macro_f1": 0.5996,
+        "accuracy_drop": -0.075,
+        "macro_f1_drop": -0.0916
+      },
+      "noise_20db": {
+        "accuracy": 0.5083,
+        "macro_f1": 0.4322,
+        "accuracy_drop": -0.2,
+        "macro_f1_drop": -0.259
+      },
+      "noise_10db": {
+        "accuracy": 0.4583,
+        "macro_f1": 0.3708,
+        "accuracy_drop": -0.25,
+        "macro_f1_drop": -0.3204
+      },
+      "noise_5db": {
+        "accuracy": 0.4708,
+        "macro_f1": 0.3935,
+        "accuracy_drop": -0.2375,
+        "macro_f1_drop": -0.2977
+      },
+      "telephony_noise_10db": {
+        "accuracy": 0.4583,
+        "macro_f1": 0.3681,
+        "accuracy_drop": -0.25,
+        "macro_f1_drop": -0.3231
+      }
     }
   }
 }

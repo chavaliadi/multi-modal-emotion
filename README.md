@@ -34,6 +34,7 @@ multi-modal-emotion/
 │   ├── export_onnx.py      # ONNX opset-17 export + numerical parity check
 │   ├── benchmark.py        # CPU latency/size benchmark & dynamic int8 quant
 │   ├── eval_robustness.py  # Telephony, G.711 mu-law, and noise eval on test actors
+│   ├── train_ssl.py        # Frozen WavLM-base-plus embedding + layer probe
 │   └── results/            # Saved metrics (JSON) and ONNX exports
 ├── data/                   # Session logs (data/ravdess/ is gitignored)
 ├── requirements.txt        # Backend dependencies (MTCNN, DeepFace, Librosa)
@@ -169,9 +170,11 @@ Same RAVDESS speaker-independent split (actors 21–24 test, 240 clips). Latency
 | `SmallAudioCNN` (PyTorch fp32) | 0.4542 | 0.4265 | 60,855 | 0.2403 | 1.059 | 2.235 | model only (log-mel input) |
 | `SmallAudioCNN` (ONNX fp32) | 0.4542 | 0.4265 | 60,855 | 0.2347 | 0.323 | 0.342 | model only (log-mel input) |
 | `SmallAudioCNN` (ONNX int8) | 0.4417 | 0.4120 | 60,855 | 0.0700 | 0.344 | 0.383 | model only (log-mel input) |
+| `WavLM-base-plus` + LR (layer 7, C=1.0) | 0.7083 | 0.6912 | frozen 94,381,936 backbone + 5,383 head | — | 71.09 | — | embedding extraction on M1 MPS |
 
 Notes:
 * **CNN vs classical baseline**: The CNN achieved higher validation macro-F1 (0.5156 at epoch 36 vs 0.4757), but performed **worse** on the untouched test actors (acc 0.4542 vs 0.4667, macro-F1 0.4265 vs 0.4738). Two likely factors: the CNN checkpoint was trained on train only (960 clips) while `logistic_regression` was refit on train+val (1,200 clips), and the 4-actor validation split showed noisy per-epoch BatchNorm variance.
+* **Frozen WavLM probe (`ml/results/ssl_metrics.json`)**: Pretrained `microsoft/wavlm-base-plus` embeddings substantially outperform hand-crafted features and the small CNN trained from scratch (`+0.2416` acc / `+0.2174` macro-F1 over `logistic_regression` on the same test actors). Per-layer validation macro-F1 peaked in the middle layers (layer 0: `0.5045`, layer 5: `0.6939`, **layer 7: `0.7091`**, layer 8: `0.7074`, layer 12: `0.6249`). The real compute cost is `71.09 ms/clip` mean embedding extraction time measured across all 1,440 clips on Apple M1 MPS (not directly comparable to the CPU single-clip timings above).
 * **ONNX & quantisation**: ONNX Runtime fp32 matched PyTorch within `2.86e-06` max abs diff and cut CPU forward latency from 1.059 ms to 0.323 ms (p95 from 2.235 ms to 0.342 ms). Dynamic int8 quantisation shrank the model by 70% (0.2347 MB → 0.0700 MB) at a small accuracy cost (acc 0.4542 → 0.4417, macro-F1 0.4265 → 0.4120) and was slightly slower on CPU (0.344 ms vs 0.323 ms) due to quantise/dequantise overhead on this small graph.
 * The API serves the scikit-learn pipeline (`StandardScaler` + logistic regression, selected on validation macro-F1), saved at `backend/services/voice_svm_model.pkl`.
 
@@ -179,17 +182,17 @@ Notes:
 
 Evaluated on the untouched test actors (21–24, 240 clips, deterministic seed `0`, no retraining). Corruptions simulate 8 kHz telephony (300–3400 Hz order-4 Butterworth zero-phase band-pass), G.711-style 8-bit μ-law companding (`mu=255`), and additive white Gaussian noise calibrated to clip RMS. Source: `ml/results/robustness.json`.
 
-| Condition | LR acc | LR macro-F1 | LR ΔF1 | CNN acc | CNN macro-F1 | CNN ΔF1 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `clean` | 0.4667 | 0.4738 | +0.0000 | 0.4542 | 0.4265 | +0.0000 |
-| `telephony` | 0.2167 | 0.1429 | -0.3309 | 0.1750 | 0.1167 | -0.3098 |
-| `mulaw` | 0.2375 | 0.2044 | -0.2694 | 0.2917 | 0.2649 | -0.1616 |
-| `noise_20db` | 0.2667 | 0.1913 | -0.2825 | 0.4125 | 0.3960 | -0.0305 |
-| `noise_10db` | 0.2792 | 0.1721 | -0.3017 | 0.3125 | 0.2484 | -0.1781 |
-| `noise_5db` | 0.2583 | 0.1533 | -0.3205 | 0.2833 | 0.1961 | -0.2304 |
-| `telephony_noise_10db` | 0.1833 | 0.1102 | -0.3636 | 0.2958 | 0.2180 | -0.2085 |
+| Condition | LR acc | LR F1 | LR ΔF1 | CNN acc | CNN F1 | CNN ΔF1 | WavLM acc | WavLM F1 | WavLM ΔF1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `clean` | 0.4667 | 0.4738 | +0.0000 | 0.4542 | 0.4265 | +0.0000 | 0.7083 | 0.6912 | +0.0000 |
+| `telephony` | 0.2167 | 0.1429 | -0.3309 | 0.1750 | 0.1167 | -0.3098 | 0.6292 | 0.6010 | -0.0902 |
+| `mulaw` | 0.2375 | 0.2044 | -0.2694 | 0.2917 | 0.2649 | -0.1616 | 0.6333 | 0.5996 | -0.0916 |
+| `noise_20db` | 0.2667 | 0.1913 | -0.2825 | 0.4125 | 0.3960 | -0.0305 | 0.5083 | 0.4322 | -0.2590 |
+| `noise_10db` | 0.2792 | 0.1721 | -0.3017 | 0.3125 | 0.2484 | -0.1781 | 0.4583 | 0.3708 | -0.3204 |
+| `noise_5db` | 0.2583 | 0.1533 | -0.3205 | 0.2833 | 0.1961 | -0.2304 | 0.4708 | 0.3935 | -0.2977 |
+| `telephony_noise_10db` | 0.1833 | 0.1102 | -0.3636 | 0.2958 | 0.2180 | -0.2085 | 0.4583 | 0.3681 | -0.3231 |
 
-Both models were trained on clean studio RAVDESS speech with no telephony or codec augmentation, so severe degradation is expected. Logistic regression collapsed across every corruption (worst on `telephony_noise_10db` at `0.1102` macro-F1, `0.1833` acc — below the `0.2000` majority baseline), including light `noise_20db` (`-0.2825` F1). The CNN held up better on `noise_20db` (`-0.0305` F1, benefiting from its light Gaussian noise and SpecAugment training augmentations) but still collapsed on pure `telephony` (`0.1167` F1, `-0.3098`).
+All models were trained/probed on clean studio RAVDESS speech with no telephony or codec augmentation, so degradation under domain shift is expected. Logistic regression collapsed across every corruption (worst on `telephony_noise_10db` at `0.1102` macro-F1, `0.1833` acc — below the `0.2000` majority baseline), including light `noise_20db` (`-0.2825` F1). The CNN held up better on `noise_20db` (`-0.0305` F1, benefiting from its light Gaussian noise and SpecAugment training augmentations) but still collapsed on pure `telephony` (`0.1167` F1, `-0.3098`). Frozen WavLM degraded far less on band-limiting and G.711 companding (`telephony` `-0.0902` F1, `mulaw` `-0.0916` F1), yet still dropped sharply under additive white noise (`noise_20db` `-0.2590` F1, `telephony_noise_10db` `-0.3231` F1) — remaining higher than both baselines in absolute F1 on every condition.
 
 ### Reproduce
 
@@ -201,11 +204,15 @@ unzip -q r.zip && rm r.zip && cd ../..
 # Classical baseline + saved API model
 python -m ml.train_voice --data data/ravdess
 
-# PyTorch CNN + ONNX export + CPU benchmark (uses requirements-ml.txt)
+# PyTorch CNN + ONNX export + CPU benchmark + robustness (uses requirements-ml.txt)
 pip install -r requirements-ml.txt
 python -m ml.train_cnn --data data/ravdess
 python -m ml.export_onnx --data data/ravdess
 python -m ml.benchmark --data data/ravdess
+python -m ml.eval_robustness --data data/ravdess
+
+# Frozen WavLM embedding probe (+ optional robustness on selected layer/C)
+python -m ml.train_ssl --data data/ravdess --robustness
 ```
 
 ## Limitations
