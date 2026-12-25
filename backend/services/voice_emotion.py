@@ -57,109 +57,28 @@ def extract_features(file_path: str) -> np.ndarray:
     return features.astype(np.float32)
 
 
-# ── Synthetic training data generator ─────────────────────────────────────────
-def _generate_synthetic_training_data(n_per_class: int = 80):
-    """
-    Generates synthetic MFCC-space training samples that encode known
-    acoustic-phonemic properties of each emotion category.
-
-    This avoids a heavy dataset download while still providing a meaningful
-    decision surface for the SVM — significantly better than a raw heuristic.
-
-    Each emotion is modelled by its prototypical feature distribution:
-    - Energy (loudness proxy via RMS)
-    - Pitch proxy (spectral centroid)
-    - Spectral texture (MFCC profile variance)
-    - Temporal irregularity (ZCR, delta magnitudes)
-    """
-    rng = np.random.default_rng(42)
-    n_features = 248  # Must match extract_features() output dimension
-
-    # Prototype centroids encoded as rough z-score offsets per emotion
-    # Format: (energy_offset, centroid_offset, zcr_offset, delta_energy)
-    emotion_profiles = {
-        "angry":    (+1.5, +0.8, +1.2, +1.5),   # loud, high-pitch, irregular
-        "happy":    (+0.8, +1.0, +0.5, +0.8),   # energetic, bright
-        "surprise": (+1.0, +1.2, +0.8, +1.0),   # sharp transients
-        "fear":     (-0.3, +0.6, +1.0, +0.5),   # breathy, trembling
-        "sad":      (-1.2, -0.8, -0.6, -0.8),   # quiet, low-pitched, slow
-        "disgust":  (+0.2, -0.4, +0.3, +0.2),   # low-pitched, moderate energy
-        "neutral":  (0.0,  0.0,  0.0,  0.0),    # baseline
-    }
-
-    X, y = [], []
-    for emotion in EMOTIONS:
-        e_off, c_off, z_off, d_off = emotion_profiles[emotion]
-        for _ in range(n_per_class):
-            feat = rng.standard_normal(n_features).astype(np.float32)
-            # Apply emotion-specific offsets to key feature dimensions
-            feat[0:2] += e_off         # MFCC[0] mean/std ~ energy
-            feat[80:82] += c_off       # centroid dimensions
-            feat[164:166] += z_off     # ZCR dimensions
-            feat[40:42] += d_off       # MFCC delta dimensions
-            X.append(feat)
-            y.append(EMOTIONS.index(emotion))
-
-    return np.array(X), np.array(y)
-
-
-# ── Model training ─────────────────────────────────────────────────────────────
-def _train_model():
-    """Trains a calibrated SVM classifier on synthetic training data."""
-    from sklearn.svm import SVC
-    from sklearn.preprocessing import StandardScaler
-    from sklearn.pipeline import Pipeline
-    from sklearn.calibration import CalibratedClassifierCV
-
-    logger.info("[VOICE] Training SVM emotion model...")
-    X, y = _generate_synthetic_training_data(n_per_class=120)
-
-    model = Pipeline([
-        ("scaler", StandardScaler()),
-        ("svm", CalibratedClassifierCV(
-            SVC(kernel="rbf", C=2.0, gamma="scale"),
-            cv=3,
-        )),
-    ])
-    model.fit(X, y)
-    logger.info("[VOICE] SVM model trained successfully.")
-    return model
-
-
-# ── Model loader (singleton, cached to disk) ───────────────────────────────────
-def _load_or_train_model():
-    if os.path.exists(_MODEL_CACHE_PATH):
-        try:
-            with open(_MODEL_CACHE_PATH, "rb") as f:
-                model = pickle.load(f)
-            logger.info("[VOICE] Loaded cached SVM model from disk.")
-            return model
-        except Exception:
-            logger.warning("[VOICE] Cache invalid — retraining.")
-
-    model = _train_model()
-    try:
-        with open(_MODEL_CACHE_PATH, "wb") as f:
-            pickle.dump(model, f)
-        logger.info("[VOICE] SVM model cached to disk.")
-    except Exception as e:
-        logger.warning(f"[VOICE] Could not cache model: {e}")
-    return model
+# ── Model loader ───────────────────────────────────────────────────────────────
+def _load_model():
+    if not os.path.exists(_MODEL_CACHE_PATH):
+        raise FileNotFoundError(
+            "Voice model missing. Run: python -m ml.train_voice --data data/ravdess")
+    with open(_MODEL_CACHE_PATH, "rb") as f:
+        return pickle.load(f)
 
 
 # ── Public service class ───────────────────────────────────────────────────────
 class VoiceEmotionAnalyzer:
     """
-    Speech Emotion Recognition service using a scikit-learn SVM pipeline.
+    Speech Emotion Recognition service using a scikit-learn classifier pipeline.
 
-    Model: RBF-kernel SVM with StandardScaler, calibrated for probability output.
+    Model: Selected via validation macro-F1 (StandardScaler + LogisticRegression or
+    calibrated RBF-kernel SVM) and loaded from voice_svm_model.pkl beside this file.
     Features: 40 MFCCs + deltas + delta-deltas, RMS, centroid, rolloff, ZCR (248-dim).
-    Training: Synthetic prototype-anchored data generated at first startup (~1s).
-    Cache: Persisted to voice_svm_model.pkl beside this file after first run.
+    Training: RAVDESS speech with a speaker-independent split via ml/train_voice.py.
     """
 
     def __init__(self):
-        self._model = _load_or_train_model()
+        self._model = _load_model()
 
     def predict_emotion(self, file_path: str) -> dict:
         """
