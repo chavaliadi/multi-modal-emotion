@@ -1,0 +1,241 @@
+{
+  "model_name": "microsoft/wavlm-base-plus",
+  "labels": [
+    "angry",
+    "sad",
+    "happy",
+    "fear",
+    "surprise",
+    "disgust",
+    "neutral"
+  ],
+  "device": "mps",
+  "extract_ms_per_clip": 71.09,
+  "num_clips": 1440,
+  "num_layers": 13,
+  "hidden_dim": 768,
+  "backbone_params": 94381936,
+  "head_params": 5383,
+  "c_grid": [
+    0.01,
+    0.1,
+    1.0
+  ],
+  "per_layer_val": [
+    {
+      "layer": 0,
+      "best_c": 1.0,
+      "val_accuracy": 0.5292,
+      "val_macro_f1": 0.5045,
+      "macro_f1_by_c": {
+        "0.01": 0.4728,
+        "0.1": 0.496,
+        "1.0": 0.5045
+      }
+    },
+    {
+      "layer": 1,
+      "best_c": 1.0,
+      "val_accuracy": 0.5958,
+      "val_macro_f1": 0.5945,
+      "macro_f1_by_c": {
+        "0.01": 0.5774,
+        "0.1": 0.5798,
+        "1.0": 0.5945
+      }
+    },
+    {
+      "layer": 2,
+      "best_c": 0.01,
+      "val_accuracy": 0.6833,
+      "val_macro_f1": 0.6713,
+      "macro_f1_by_c": {
+        "0.01": 0.6713,
+        "0.1": 0.6514,
+        "1.0": 0.6436
+      }
+    },
+    {
+      "layer": 3,
+      "best_c": 0.1,
+      "val_accuracy": 0.6875,
+      "val_macro_f1": 0.6765,
+      "macro_f1_by_c": {
+        "0.01": 0.6704,
+        "0.1": 0.6765,
+        "1.0": 0.6675
+      }
+    },
+    {
+      "layer": 4,
+      "best_c": 0.01,
+      "val_accuracy": 0.6958,
+      "val_macro_f1": 0.6867,
+      "macro_f1_by_c": {
+        "0.01": 0.6867,
+        "0.1": 0.6645,
+        "1.0": 0.6778
+      }
+    },
+    {
+      "layer": 5,
+      "best_c": 1.0,
+      "val_accuracy": 0.6958,
+      "val_macro_f1": 0.6939,
+      "macro_f1_by_c": {
+        "0.01": 0.6876,
+        "0.1": 0.6926,
+        "1.0": 0.6939
+      }
+    },
+    {
+      "layer": 6,
+      "best_c": 1.0,
+      "val_accuracy": 0.6792,
+      "val_macro_f1": 0.683,
+      "macro_f1_by_c": {
+        "0.01": 0.6709,
+        "0.1": 0.667,
+        "1.0": 0.683
+      }
+    },
+    {
+      "layer": 7,
+      "best_c": 1.0,
+      "val_accuracy": 0.7083,
+      "val_macro_f1": 0.7091,
+      "macro_f1_by_c": {
+        "0.01": 0.689,
+        "0.1": 0.7044,
+        "1.0": 0.7091
+      }
+    },
+    {
+      "layer": 8,
+      "best_c": 0.01,
+      "val_accuracy": 0.7042,
+      "val_macro_f1": 0.7074,
+      "macro_f1_by_c": {
+        "0.01": 0.7074,
+        "0.1": 0.6965,
+        "1.0": 0.6794
+      }
+    },
+    {
+      "layer": 9,
+      "best_c": 0.01,
+      "val_accuracy": 0.6958,
+      "val_macro_f1": 0.6918,
+      "macro_f1_by_c": {
+        "0.01": 0.6918,
+        "0.1": 0.6682,
+        "1.0": 0.6656
+      }
+    },
+    {
+      "layer": 10,
+      "best_c": 0.1,
+      "val_accuracy": 0.675,
+      "val_macro_f1": 0.6689,
+      "macro_f1_by_c": {
+        "0.01": 0.6682,
+        "0.1": 0.6689,
+        "1.0": 0.645
+      }
+    },
+    {
+      "layer": 11,
+      "best_c": 0.01,
+      "val_accuracy": 0.65,
+      "val_macro_f1": 0.6462,
+      "macro_f1_by_c": {
+        "0.01": 0.6462,
+        "0.1": 0.6361,
+        "1.0": 0.6329
+      }
+    },
+    {
+      "layer": 12,
+      "best_c": 0.1,
+      "val_accuracy": 0.6333,
+      "val_macro_f1": 0.6249,
+      "macro_f1_by_c": {
+        "0.01": 0.6143,
+        "0.1": 0.6249,
+        "1.0": 0.583
+      }
+    }
+  ],
+  "selected_layer": 7,
+  "selected_c": 1.0,
+  "selected_val_macro_f1": 0.7091,
+  "test": {
+    "accuracy": 0.7083,
+    "macro_f1": 0.6912,
+    "confusion_matrix": [
+      [
+        21,
+        0,
+        7,
+        0,
+        4,
+        0,
+        0
+      ],
+      [
+        0,
+        13,
+        1,
+        1,
+        0,
+        4,
+        13
+      ],
+      [
+        2,
+        0,
+        17,
+        0,
+        7,
+        0,
+        6
+      ],
+      [
+        0,
+        3,
+        1,
+        19,
+        5,
+        3,
+        1
+      ],
+      [
+        1,
+        0,
+        2,
+        0,
+        29,
+        0,
+        0
+      ],
+      [
+        1,
+        2,
+        2,
+        0,
+        2,
+        25,
+        0
+      ],
+      [
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        46
+      ]
+    ]
+  }
+}
