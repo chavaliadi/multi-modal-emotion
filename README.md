@@ -172,7 +172,7 @@ Same RAVDESS speaker-independent split (actors 21–24 test, 240 clips). Latency
 Notes:
 * **CNN vs classical baseline**: The CNN achieved higher validation macro-F1 (0.5156 at epoch 36 vs 0.4757), but performed **worse** on the untouched test actors (acc 0.4542 vs 0.4667, macro-F1 0.4265 vs 0.4738). Two likely factors: the CNN checkpoint was trained on train only (960 clips) while `logistic_regression` was refit on train+val (1,200 clips), and the 4-actor validation split showed noisy per-epoch BatchNorm variance.
 * **ONNX & quantisation**: ONNX Runtime fp32 matched PyTorch within `2.86e-06` max abs diff and cut CPU forward latency from 1.059 ms to 0.323 ms (p95 from 2.235 ms to 0.342 ms). Dynamic int8 quantisation shrank the model by 70% (0.2347 MB → 0.0700 MB) at a small accuracy cost (acc 0.4542 → 0.4417, macro-F1 0.4265 → 0.4120) and was slightly slower on CPU (0.344 ms vs 0.323 ms) due to quantise/dequantise overhead on this small graph.
-* The API continues to serve the classical model (`backend/services/voice_svm_model.pkl`).
+* The API serves the scikit-learn pipeline (`StandardScaler` + logistic regression, selected on validation macro-F1), saved at `backend/services/voice_svm_model.pkl`.
 
 ### Reproduce
 

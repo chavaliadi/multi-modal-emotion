@@ -71,8 +71,8 @@ class VoiceEmotionAnalyzer:
     """
     Speech Emotion Recognition service using a scikit-learn classifier pipeline.
 
-    Model: Selected via validation macro-F1 (StandardScaler + LogisticRegression or
-    calibrated RBF-kernel SVM) and loaded from voice_svm_model.pkl beside this file.
+    Model: scikit-learn pipeline (StandardScaler + logistic regression, selected
+    on validation macro-F1), loaded from voice_svm_model.pkl beside this file.
     Features: 40 MFCCs + deltas + delta-deltas, RMS, centroid, rolloff, ZCR (248-dim).
     Training: RAVDESS speech with a speaker-independent split via ml/train_voice.py.
     """
