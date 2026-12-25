@@ -1,0 +1,46 @@
+{
+  "device": "cpu",
+  "torch": "2.16.0",
+  "onnxruntime": "1.32.0",
+  "warmup_runs": 20,
+  "timed_runs": 200,
+  "sample_clip": "03-01-01-01-01-01-21.wav",
+  "models": {
+    "classical_pkl_with_librosa": {
+      "path": "backend/services/voice_svm_model.pkl",
+      "size_mb": 0.0201,
+      "includes_preprocessing": true,
+      "median_ms": 11.099,
+      "p95_ms": 12.545
+    },
+    "cnn_pytorch_fp32": {
+      "path": "ml/results/cnn.pt",
+      "size_mb": 0.2403,
+      "includes_preprocessing": false,
+      "median_ms": 1.059,
+      "p95_ms": 2.235
+    },
+    "cnn_onnx_fp32": {
+      "path": "ml/results/cnn.onnx",
+      "size_mb": 0.2347,
+      "includes_preprocessing": false,
+      "median_ms": 0.323,
+      "p95_ms": 0.342,
+      "test": {
+        "accuracy": 0.4542,
+        "macro_f1": 0.4265
+      }
+    },
+    "cnn_onnx_int8": {
+      "path": "ml/results/cnn_int8.onnx",
+      "size_mb": 0.07,
+      "includes_preprocessing": false,
+      "median_ms": 0.344,
+      "p95_ms": 0.383,
+      "test": {
+        "accuracy": 0.4417,
+        "macro_f1": 0.412
+      }
+    }
+  }
+}
