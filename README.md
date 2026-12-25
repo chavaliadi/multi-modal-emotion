@@ -30,9 +30,13 @@ multi-modal-emotion/
 │   └── index.css           # Styles
 ├── ml/
 │   ├── train_voice.py      # RAVDESS training/eval for classical voice models
-│   └── results/            # Saved evaluation metrics (JSON)
+│   ├── train_cnn.py        # PyTorch log-mel CNN training/eval (same split)
+│   ├── export_onnx.py      # ONNX opset-17 export + numerical parity check
+│   ├── benchmark.py        # CPU latency/size benchmark & dynamic int8 quant
+│   └── results/            # Saved metrics (JSON) and ONNX exports
 ├── data/                   # Session logs (data/ravdess/ is gitignored)
 ├── requirements.txt        # Backend dependencies (MTCNN, DeepFace, Librosa)
+├── requirements-ml.txt     # ML-only dependencies (PyTorch, ONNX, ONNX Runtime)
 └── run_meip.ps1            # Windows bootstrap script
 ```
 
@@ -154,13 +158,37 @@ Protocol: RAVDESS speech (24 actors, 1,440 clips; `calm` folded into `neutral` f
 
 On validation, `svm_rbf` had higher raw accuracy (0.5250 vs 0.4958) by predicting the majority class (`neutral`, 47/48) while missing `sad` (1/32), so macro-F1 selection chose `logistic_regression`.
 
+### Model Comparison (CPU, single clip)
+
+Same RAVDESS speaker-independent split (actors 21–24 test, 240 clips). Latency is median / p95 over 200 timed runs after 20 warmups (`ml/results/cnn_metrics.json`, `ml/results/benchmark.json`).
+
+| Model | Test acc | Test macro-F1 | Params | Size (MB) | Median (ms) | p95 (ms) | Timing scope |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `logistic_regression` (pkl) | 0.4667 | 0.4738 | — | 0.0201 | 11.099 | 12.545 | librosa + predict |
+| `SmallAudioCNN` (PyTorch fp32) | 0.4542 | 0.4265 | 60,855 | 0.2403 | 1.059 | 2.235 | model only (log-mel input) |
+| `SmallAudioCNN` (ONNX fp32) | 0.4542 | 0.4265 | 60,855 | 0.2347 | 0.323 | 0.342 | model only (log-mel input) |
+| `SmallAudioCNN` (ONNX int8) | 0.4417 | 0.4120 | 60,855 | 0.0700 | 0.344 | 0.383 | model only (log-mel input) |
+
+Notes:
+* **CNN vs classical baseline**: The CNN achieved higher validation macro-F1 (0.5156 at epoch 36 vs 0.4757), but performed **worse** on the untouched test actors (acc 0.4542 vs 0.4667, macro-F1 0.4265 vs 0.4738). Two likely factors: the CNN checkpoint was trained on train only (960 clips) while `logistic_regression` was refit on train+val (1,200 clips), and the 4-actor validation split showed noisy per-epoch BatchNorm variance.
+* **ONNX & quantisation**: ONNX Runtime fp32 matched PyTorch within `2.86e-06` max abs diff and cut CPU forward latency from 1.059 ms to 0.323 ms (p95 from 2.235 ms to 0.342 ms). Dynamic int8 quantisation shrank the model by 70% (0.2347 MB → 0.0700 MB) at a small accuracy cost (acc 0.4542 → 0.4417, macro-F1 0.4265 → 0.4120) and was slightly slower on CPU (0.344 ms vs 0.323 ms) due to quantise/dequantise overhead on this small graph.
+* The API continues to serve the classical model (`backend/services/voice_svm_model.pkl`).
+
 ### Reproduce
 
 ```bash
 mkdir -p data/ravdess && cd data/ravdess
 curl -L -o r.zip "https://zenodo.org/records/1188976/files/Audio_Speech_Actors_01-24.zip?download=1"
 unzip -q r.zip && rm r.zip && cd ../..
+
+# Classical baseline + saved API model
 python -m ml.train_voice --data data/ravdess
+
+# PyTorch CNN + ONNX export + CPU benchmark (uses requirements-ml.txt)
+pip install -r requirements-ml.txt
+python -m ml.train_cnn --data data/ravdess
+python -m ml.export_onnx --data data/ravdess
+python -m ml.benchmark --data data/ravdess
 ```
 
 ## Limitations
@@ -168,6 +196,12 @@ python -m ml.train_voice --data data/ravdess
 * **Face emotion** uses pretrained DeepFace (not trained or evaluated in this repo).
 * **Voice model** is trained on acted studio speech (RAVDESS) only, so expect a domain gap on real-world calls, microphones, and background noise.
 * **Fusion weights** are hand-set heuristics, not learned from multimodal labeled data.
+
+## What I'd Do Next
+
+* **Cross-corpus evaluation**: Test generalization on unseen corpora (e.g., CREMA-D, TESS) to measure speaker/microphone/corpus shift.
+* **Noise & codec robustness**: Evaluate and augment under telephony codecs (8 kHz/Opus/MP3), room reverb, and background noise.
+* **Spoof / deepfake detection head**: Extend the log-mel CNN (or a multi-task backbone) with an audio anti-spoofing head trained on a dedicated deepfake dataset.
 
 ---
 
