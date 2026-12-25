@@ -1,38 +1,39 @@
-# 🧠 Multimodal Emotion Intelligence Platform (MEIP) v2.1
+# Multimodal Emotion Intelligence Platform (MEIP) v2.1
 
-> A production-grade, stateful multimodal emotion tracking platform combining Adaptive High-Precision Facial ROI and FFMPEG-Free Acoustic Intelligence.
+> A stateful multimodal emotion tracking platform combining DeepFace facial analysis and a RAVDESS-trained speech emotion classifier.
 
 ![MEIP Interface](frontend/public/vite.svg)
 
-## 🌟 Overview
-MEIP is a modern, high-performance platform designed to parse human emotional states through visual and auditory tracking. Unlike basic ML pipelines, MEIP features a **Multimodal Intelligence Layer** that synchronizes facial expressions with vocal acoustics to deliver actionable insights.
+## Overview
+MEIP parses human emotional states through visual and auditory inputs. A fusion layer combines facial expressions with vocal acoustics and explicitly models uncertainty (`confident`, `uncertain`, `no_face`, `stale`) instead of forcing a label when confidence is low.
 
-The system prioritizes reliability over forced predictions by explicitly modeling uncertainty and dynamically adapting modality influence based on confidence.
+## Key Features
 
-## 🚀 Key Features
-
-* **Real-time multimodal inference**: WebSocket-based streaming inference pipeline for low-latency live analysis.
-* **Confidence-aware multimodal fusion**: Adaptive fusion strategy that adjusts face/voice influence based on confidence and agreement.
+* **Real-time multimodal inference**: WebSocket-based streaming inference pipeline for live facial analysis.
+* **Confidence-aware multimodal fusion**: Heuristic fusion strategy that adjusts face/voice weights based on confidence and agreement.
 * **Explicit uncertainty modeling**: Handles `confident`, `uncertain`, `no_face`, and stream `stale` states.
 * **Temporal smoothing**: Sliding history stabilization to reduce frame-level emotion jitter.
 * **Interpretable decision diagnostics**: Fusion mode, modality weights, and per-modality scores are exposed in API responses.
-* **Modular AI service architecture**: FastAPI route/service split for scalable backend evolution.
+* **Modular AI service architecture**: FastAPI route/service split.
 
-## 🏗️ Project Architecture
+## Project Architecture
 
 ```text
-happiness project/
+multi-modal-emotion/
 ├── backend/
 │   ├── routes/             # FastAPI APIRouters (emotion, audio, fusion, analytics)
-│   ├── services/           # AI engines (DeepFace, Librosa, MTCNN)
+│   ├── services/           # Face (DeepFace), voice (scikit-learn), fusion, smoothing
 │   ├── utils/              # Session logging & telemetry
 │   └── main.py             # App bootstrap
 ├── frontend/
 │   ├── src/App.jsx         # React Hub & PCM WAV Encoder
-│   └── index.css           # Premium Design System
-├── data/                   # Session logs & static weights
-├── requirements.txt        # Production dependencies (MTCNN, DeepFace, Librosa)
-└── run_meip.ps1            # Automated Windows Bootstrapper
+│   └── index.css           # Styles
+├── ml/
+│   ├── train_voice.py      # RAVDESS training/eval for classical voice models
+│   └── results/            # Saved evaluation metrics (JSON)
+├── data/                   # Session logs (data/ravdess/ is gitignored)
+├── requirements.txt        # Backend dependencies (MTCNN, DeepFace, Librosa)
+└── run_meip.ps1            # Windows bootstrap script
 ```
 
 ### Runtime Inference Flow
@@ -141,13 +142,43 @@ curl -X POST http://127.0.0.1:8080/api/v1/detect/fusion \
 
 ---
 
-## 🔝 Version History Highlights
-* **v2.1**: Added confidence-aware adaptive fusion with interpretable diagnostics and explicit reliability states.
-* **v2.0**: Implemented Adaptive Detector Optimization (Hybrid OpenCV/MTCNN engine for speed & precision).
-* **v2.8**: Switched to MTCNN for near-perfect facial ROI alignment.
-* **v2.7**: Native Browser PCM WAV encoding (Removes FFMPEG requirement).
+## Voice Model Results
+
+Protocol: RAVDESS speech (24 actors, 1,440 clips; `calm` folded into `neutral` for 7 classes: `angry`, `sad`, `happy`, `fear`, `surprise`, `disgust`, `neutral`). Speaker-independent split: actors 1–16 train (960 clips), 17–20 validation (240 clips), 21–24 test (240 clips). Model selection used validation macro-F1 only; the selected model was refit on train+val and evaluated once on the untouched test actors. Source: `ml/results/voice_metrics.json` (`scikit-learn==1.7.2`).
+
+| Model | Val macro-F1 | Test accuracy | Test macro-F1 |
+| --- | --- | --- | --- |
+| `majority_baseline` | 0.0476 | 0.2000 | 0.0476 |
+| `logistic_regression` (selected) | 0.4757 | 0.4667 | 0.4738 |
+| `svm_rbf` | 0.4572 | — | — |
+
+On validation, `svm_rbf` had higher raw accuracy (0.5250 vs 0.4958) by predicting the majority class (`neutral`, 47/48) while missing `sad` (1/32), so macro-F1 selection chose `logistic_regression`.
+
+### Reproduce
+
+```bash
+mkdir -p data/ravdess && cd data/ravdess
+curl -L -o r.zip "https://zenodo.org/records/1188976/files/Audio_Speech_Actors_01-24.zip?download=1"
+unzip -q r.zip && rm r.zip && cd ../..
+python -m ml.train_voice --data data/ravdess
+```
+
+## Limitations
+
+* **Face emotion** uses pretrained DeepFace (not trained or evaluated in this repo).
+* **Voice model** is trained on acted studio speech (RAVDESS) only, so expect a domain gap on real-world calls, microphones, and background noise.
+* **Fusion weights** are hand-set heuristics, not learned from multimodal labeled data.
+
+---
+
+## Version History
+Ordered chronologically (note: version numbering reset from v2.8 to v2.0):
+* **v2.5**: Modular FastAPI refactor and static fusion launch.
 * **v2.6**: Acoustic peak-normalization and heuristic recalibration.
-* **v2.5**: Modular FastAPI refactor and Static Fusion launch.
+* **v2.7**: Native browser PCM WAV encoding (removes FFMPEG requirement).
+* **v2.8**: Switched to MTCNN for facial ROI alignment.
+* **v2.0**: Hybrid OpenCV/MTCNN detector selection.
+* **v2.1**: Confidence-aware fusion with interpretable diagnostics and explicit reliability states.
 
 ## 🏭 Industrial Relevance
 
